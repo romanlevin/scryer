@@ -466,6 +466,62 @@ async fn manual_instructions_and_completion_trust_confirmation_without_discoveri
 }
 
 #[tokio::test]
+async fn manual_move_maps_a_double_episode_once_but_refuses_distinct_files_at_one_path() {
+    let fixture = RootMoveFixture::new().await;
+    let title = fixture
+        .seed_title(
+            "Manual",
+            2024,
+            &fixture.root_a_id,
+            &fixture.root_a(),
+            "Manual (2024)",
+            &[],
+        )
+        .await;
+    let input = InsertMediaFileInput {
+        title_id: title.id.clone(),
+        file_path: fixture
+            .root_a()
+            .join("Manual (2024)")
+            .join("S01E01E02.mkv")
+            .to_string_lossy()
+            .into_owned(),
+        size_bytes: 32,
+        ..Default::default()
+    };
+    let media = &fixture.app.services.library.media_files;
+    let id = media
+        .insert_scanned_media_file_if_missing(&input, &["ep1".into(), "ep2".into()])
+        .await
+        .unwrap()
+        .unwrap();
+    let request = RootMovePreviewRequest {
+        title_ids: vec![title.id.clone()],
+        destination: DestinationRequest::to_root(fixture.root_b_id.clone()),
+    };
+    let preview = fixture
+        .app
+        .preview_manual_move(&fixture.user, request.clone())
+        .await
+        .unwrap();
+    let paths = &preview.execution.catalog_paths[&title.id];
+    assert_eq!(paths.len(), 1);
+    assert_eq!(paths[0].media_file_id.as_ref(), Some(&id));
+
+    media.insert_media_file(&input).await.unwrap();
+    let error = fixture
+        .app
+        .preview_manual_move(&fixture.user, request)
+        .await
+        .err()
+        .expect("distinct catalog files must still conflict");
+    assert_eq!(
+        error.validation_reason(),
+        Some(crate::error_reasons::location::MORE_ONE_CATALOG_RECORD_WOULD_POINT)
+    );
+}
+
+#[tokio::test]
 async fn manual_completion_rejects_catalog_mapping_changes_before_acceptance() {
     let fixture = RootMoveFixture::new().await;
     let title = fixture

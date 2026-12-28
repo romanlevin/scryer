@@ -2376,6 +2376,11 @@ impl AppUseCase {
         let mut facts = Vec::with_capacity(titles.len());
         for title in &titles {
             let media_files = media_files_by_title.entry(title.id.clone()).or_default();
+            if mode == LocationExecutionMode::UserMovedFiles {
+                // The digest needs every episode link, but a manual move remaps each file ID once.
+                let mut seen = std::collections::BTreeSet::new();
+                media_files.retain(|file| seen.insert(file.id.clone()));
+            }
             let library_name = libraries
                 .get(&title.library_id)
                 .map_or_default(|library| library.name.clone());
